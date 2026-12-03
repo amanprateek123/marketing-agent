@@ -74,6 +74,76 @@ export function competitorChanges<T extends AdLite>(
   };
 }
 
+/** Reference ads for new creatives: age at collection, and how many to show. */
+export const SHORTLIST = {
+  minDays: 30,
+  maxDays: 90,
+  max: 10,
+  perAdvertiser: 3,
+};
+
+/**
+ * Competitor ads worth studying, picked by rule so the model doesn't choose.
+ * Each advertiser's own latest collection (they can differ when a day's sync is
+ * cut short) → active ads that had run 30–90 days by then → one per repeated
+ * headline+body (any script; textless ads stay apart) → longest first → one per
+ * advertiser in turn. Gaps are not filled with older ads. Pure.
+ */
+export function competitorShortlist<
+  T extends Pick<
+    PmCompetitorAd,
+    | 'competitor'
+    | 'pageId'
+    | 'adArchiveId'
+    | 'startDate'
+    | 'lastSeen'
+    | 'isActive'
+    | 'headline'
+    | 'body'
+  >,
+>(ads: T[]) {
+  const latest = new Map<string, string>();
+  for (const a of ads)
+    if (a.lastSeen > (latest.get(a.pageId) ?? ''))
+      latest.set(a.pageId, a.lastSeen);
+  const queues = new Map<string, (T & { runningDays: number })[]>();
+  const eligible = ads
+    .filter(
+      (a) => a.isActive && a.startDate && a.lastSeen === latest.get(a.pageId),
+    )
+    .map((a) => ({ ...a, runningDays: daysBetween(a.startDate, a.lastSeen) }))
+    .filter(
+      (a) =>
+        a.runningDays >= SHORTLIST.minDays &&
+        a.runningDays <= SHORTLIST.maxDays,
+    )
+    .sort(
+      (x, y) =>
+        y.lastSeen.localeCompare(x.lastSeen) ||
+        y.runningDays - x.runningDays ||
+        x.competitor.localeCompare(y.competitor) ||
+        x.adArchiveId.localeCompare(y.adArchiveId),
+    );
+  const seen = new Set<string>();
+  for (const a of eligible) {
+    // \p{M} keeps vowel signs, so different Hindi / Tamil texts stay different.
+    const text = `${a.headline} ${a.body}`
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+      .trim();
+    const key = `${a.pageId}|${text || a.adArchiveId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    queues.set(a.pageId, [...(queues.get(a.pageId) ?? []), a]);
+  }
+  const out: (T & { runningDays: number })[] = [];
+  for (let round = 0; round < SHORTLIST.perAdvertiser; round++)
+    for (const q of queues.values())
+      if (q[round] && out.length < SHORTLIST.max) out.push(q[round]);
+  return out;
+}
+
 /** Third-party text made safe to embed: one line, no markdown structure, capped. */
 export const untrustedLine = (s: string, max = 180) => {
   const t = (s ?? '')

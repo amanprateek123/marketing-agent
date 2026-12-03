@@ -61,6 +61,13 @@ import {
   PmMetaEntitySnapshotSchema,
 } from './schemas/pm-entity-snapshot.schema';
 import { PmLock, PmLockSchema } from './schemas/pm-lock.schema';
+import { PmAlertDoc, PmAlertSchema } from './schemas/pm-alert.schema';
+import { PmWatcherService } from './watcher/pm-watcher.service';
+import { PmTelegramClient } from './clients/pm-telegram.client';
+import { PmBotService } from './bot/pm-bot.service';
+import { PmBotAgent } from './bot/bot-agent.service';
+import { PmBotTools } from './bot/bot.tools';
+import { PmBotChat, PmBotChatSchema } from './schemas/pm-bot-chat.schema';
 import {
   PmMetaAccountDaily,
   PmMetaAccountDailySchema,
@@ -119,6 +126,8 @@ import { VisitorDaysSync } from './sync/visitor-days.sync';
       { name: PmDecisionRecord.name, schema: PmDecisionRecordSchema },
       { name: PmOutcomeRecord.name, schema: PmOutcomeRecordSchema },
       { name: PmDiagnosisCheck.name, schema: PmDiagnosisCheckSchema },
+      { name: PmAlertDoc.name, schema: PmAlertSchema },
+      { name: PmBotChat.name, schema: PmBotChatSchema },
     ]),
   ],
   controllers: [
@@ -152,6 +161,11 @@ import { VisitorDaysSync } from './sync/visitor-days.sync';
     PmSituationService,
     PmRecordsService,
     PmLessonsService,
+    PmWatcherService,
+    PmTelegramClient,
+    PmBotService,
+    PmBotAgent,
+    PmBotTools,
   ],
   exports: [
     PmSyncService,

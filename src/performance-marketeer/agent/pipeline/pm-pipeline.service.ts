@@ -4,10 +4,13 @@ import { randomUUID } from 'crypto';
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'fs';
+import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { Model } from 'mongoose';
 import { PmAnalysisService } from '../../analysis/pm-analysis.service';
@@ -24,7 +27,7 @@ import {
   PmEnv,
   PM_HISTORY_START,
 } from '../../pm.config';
-import { istDay } from '../../pm.logic';
+import { istDay, istDayFromToday } from '../../pm.logic';
 import { conversionEventText, learningText } from '../../sync/meta.logic';
 import { PmCampaignTarget } from '../../schemas/pm-campaign-target.schema';
 import { PmAgentRun } from '../../schemas/pm-agent-run.schema';
@@ -1109,6 +1112,34 @@ export class PmPipelineService {
     ];
   }
 
+  /**
+   * The same code-built data pack the AI analyst reads (00-brief.md), data
+   * through yesterday, for the Telegram bot's quick answers. Evidence lines go
+   * to a throwaway folder.
+   */
+  async quickBrief(campaignId: string): Promise<string | null> {
+    const camp = await this.entities
+      .findOne({
+        tenantId: this.env.tenantId,
+        level: 'campaign',
+        entityId: campaignId,
+      })
+      .lean();
+    if (!camp) return null;
+    const date = istDayFromToday();
+    const dir = mkdtempSync(join(tmpdir(), 'pm-brief-'));
+    try {
+      return await this.briefMarkdown(
+        date,
+        camp,
+        new EvidenceLog(join(dir, 'evidence.jsonl')),
+        await this.launchMode(date, camp),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   /** Code-built data pack. Each section is also an evidence line, so the models can cite it. */
   private async briefMarkdown(
     date: string,
@@ -1690,7 +1721,9 @@ function actionsMarkdown(a: {
     '',
     `Path to first-party ROAS > ${PM_LOOP.targetRoas.toFixed(2)}: **${a.pathToTarget}**`,
     '',
-    ...(a.launch?.on ? [`Launch check: ${a.launch.reasons.join('; ')}`, ''] : []),
+    ...(a.launch?.on
+      ? [`Launch check: ${a.launch.reasons.join('; ')}`, '']
+      : []),
     ...(a.decision
       ? [
           `## Decision: ${a.decision.call.toUpperCase()}`,

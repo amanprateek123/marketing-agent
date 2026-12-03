@@ -37,6 +37,41 @@ export const pmEnv = registerAs('pm', () => ({
     // Metabase's id for the 91astrology-prod Mongo database.
     databaseId: parseInt(process.env.METABASE_DATABASE_ID ?? '2', 10),
   },
+  // Hourly watcher → Telegram alerts (D-45). Off unless true, like the syncs.
+  watcherEnabled:
+    (process.env.PM_WATCHER_ENABLED ?? '').toLowerCase() === 'true',
+  telegram: {
+    botToken: process.env.PM_TELEGRAM_BOT_TOKEN ?? '',
+    // The team group's chat id (negative number for groups).
+    chatId: process.env.PM_TELEGRAM_CHAT_ID ?? '',
+  },
+  // Telegram bot answering questions (D-45 B2). Listen in ONE process only.
+  bot: {
+    listen: (process.env.PM_TELEGRAM_LISTEN ?? '').toLowerCase() === 'true',
+    openaiApiKey: process.env.OPENAI_API_KEY ?? '',
+    model: process.env.PM_BOT_MODEL || 'gpt-6-luna',
+    // USD per 1M tokens (gpt-6-luna standard tier, up to 272K input, 30 Nov 2026).
+    price: {
+      input: Number(process.env.PM_BOT_PRICE_INPUT || 0.1),
+      cachedInput: Number(process.env.PM_BOT_PRICE_CACHED_INPUT || 0.01),
+      output: Number(process.env.PM_BOT_PRICE_OUTPUT || 0.5),
+    },
+    // Quick answers stop for the day once this much is spent (USD).
+    maxUsdPerDay: Number(process.env.PM_BOT_MAX_USD_PER_DAY || 2),
+    // One investigation stops calling tools after this many model turns or this cost (USD).
+    agent: {
+      maxTurns: Number(process.env.PM_BOT_MAX_TURNS || 12),
+      maxUsdPerQuestion: Number(
+        process.env.PM_BOT_MAX_USD_PER_QUESTION || 0.25,
+      ),
+      // One tool call (page load test ~15 s) gets this long before the agent moves on.
+      toolTimeoutSec: Number(process.env.PM_BOT_TOOL_TIMEOUT_SEC || 45),
+    },
+    // For report links in /deep results.
+    dashboardUrl: (
+      process.env.PM_DASHBOARD_URL || 'https://marketing.91astrology.com'
+    ).replace(/\/$/, ''),
+  },
 }));
 
 export type PmEnv = ReturnType<typeof pmEnv>;
@@ -175,6 +210,161 @@ export const PM_PRODUCTS: PmProduct[] = [
     // ₹0 and ₹1 orders are internal tests (confirmed by the owner, 2026-11-03).
     orderMatch: {
       'products.0.title': 'Career Report',
+      orderTotal: { $nin: ['0', '1', 0, 1] },
+    },
+  },
+  {
+    id: 'partner-report',
+    label: 'Future Partner Report',
+    landingRe: anyLocale('/future-partner-report'),
+    cartRe: anyLocale('/future-partner-report/cart'),
+    steps: [
+      { key: 'productView', event: 'partner_report_view' },
+      { key: 'ctaClick', event: 'partner_report_cta_click' },
+      { key: 'beginCheckout', event: 'partner_report_begin_checkout' },
+      { key: 'formSubmit', event: 'partner_report_form_submit' },
+      {
+        key: 'couponApplied',
+        event: 'cart_coupon_applied',
+        pathRe: '/future-partner-report/cart',
+      },
+      { key: 'paymentInitiated', event: 'partner_report_payment_initiated' },
+    ],
+    paymentEvent: 'partner_report_payment_initiated',
+    // Server-side, sent with the buyer's browser device_id (checked 2026-12-03).
+    purchaseEvent: 'partner_report_purchase',
+    // ₹0 / ₹1 orders are internal tests, same as Career Report.
+    orderMatch: {
+      'products.0.title': 'Partner Report',
+      orderTotal: { $nin: ['0', '1', 0, 1] },
+    },
+  },
+  // Dhan Vriddhi and Karz Mukti share one page template and its
+  // dhan_vriddhi_report_* events (checked 2026-12-03), so steps are split by
+  // path. Payment/purchase events can't be, but they link to orders by order
+  // id, so each product still only gets its own orders.
+  {
+    id: 'dhan-vriddhi-report',
+    label: 'Dhan Vriddhi Report',
+    landingRe: '^(/[a-z]{2})?/dhan-vriddhi-report(/v[0-9]+)?/?$',
+    cartRe: anyLocale('/dhan-vriddhi-report/cart'),
+    steps: [
+      {
+        key: 'productView',
+        event: 'dhan_vriddhi_report_view',
+        pathRe: '/dhan-vriddhi-report',
+      },
+      {
+        key: 'ctaClick',
+        event: 'dhan_vriddhi_report_cta_click',
+        pathRe: '/dhan-vriddhi-report',
+      },
+      {
+        key: 'beginCheckout',
+        event: 'dhan_vriddhi_report_begin_checkout',
+        pathRe: '/dhan-vriddhi-report',
+      },
+      {
+        key: 'formSubmit',
+        event: 'dhan_vriddhi_report_form_submit',
+        pathRe: '/dhan-vriddhi-report',
+      },
+      {
+        key: 'paymentInitiated',
+        event: 'dhan_vriddhi_report_payment_initiated',
+        pathRe: '/dhan-vriddhi-report',
+      },
+    ],
+    paymentEvent: 'dhan_vriddhi_report_payment_initiated',
+    purchaseEvent: 'dhan_vriddhi_report_purchase',
+    orderMatch: {
+      'products.0.title': 'Dhan Vriddhi Report',
+      orderTotal: { $nin: ['0', '1', 0, 1] },
+    },
+  },
+  {
+    id: 'karz-mukti-report',
+    label: 'Karz Mukti Report',
+    landingRe: '^(/[a-z]{2})?/karz-mukti-report(/v[0-9]+)?/?$',
+    cartRe: anyLocale('/karz-mukti-report/cart'),
+    steps: [
+      {
+        key: 'productView',
+        event: 'dhan_vriddhi_report_view',
+        pathRe: '/karz-mukti-report',
+      },
+      {
+        key: 'ctaClick',
+        event: 'dhan_vriddhi_report_cta_click',
+        pathRe: '/karz-mukti-report',
+      },
+      {
+        key: 'beginCheckout',
+        event: 'dhan_vriddhi_report_begin_checkout',
+        pathRe: '/karz-mukti-report',
+      },
+      {
+        key: 'formSubmit',
+        event: 'dhan_vriddhi_report_form_submit',
+        pathRe: '/karz-mukti-report',
+      },
+      {
+        key: 'paymentInitiated',
+        event: 'dhan_vriddhi_report_payment_initiated',
+        pathRe: '/karz-mukti-report',
+      },
+    ],
+    paymentEvent: 'dhan_vriddhi_report_payment_initiated',
+    purchaseEvent: 'dhan_vriddhi_report_purchase',
+    orderMatch: {
+      'products.0.title': 'Karz Mukti Report',
+      orderTotal: { $nin: ['0', '1', 0, 1] },
+    },
+  },
+  {
+    id: 'rahu-ketu-rahasya-report',
+    label: 'Rahu Ketu Rahasya Report',
+    landingRe: anyLocale('/rahu-ketu-rahasya-report'),
+    cartRe: anyLocale('/rahu-ketu-rahasya-report/cart'),
+    // Only the payment step is tracked on this page (no server purchase event).
+    steps: [
+      { key: 'paymentInitiated', event: 'rahu_ketu_report_payment_initiated' },
+    ],
+    paymentEvent: 'rahu_ketu_report_payment_initiated',
+    orderMatch: {
+      'products.0.title': 'Rahu Ketu Rahasya Report',
+      orderTotal: { $nin: ['0', '1', 0, 1] },
+    },
+  },
+  {
+    id: 'saathi-report',
+    label: 'Saathi Marriage Report',
+    // /saathi-report, /v2/saathi-report and /saathi-premium-report all sell it.
+    landingRe: '^(/[a-z]{2})?(/v[0-9]+)?/saathi-(premium-)?report/?$',
+    cartRe: '^(/[a-z]{2})?(/v[0-9]+)?/saathi-(premium-)?report/cart/?$',
+    // Generic report_landing_* events, shared with other report pages.
+    steps: [
+      {
+        key: 'productView',
+        event: 'report_landing_view',
+        pathRe: '/saathi-',
+      },
+      {
+        key: 'ctaClick',
+        event: 'report_landing_cta_click',
+        pathRe: '/saathi-',
+      },
+      {
+        key: 'beginCheckout',
+        event: 'report_landing_begin_checkout',
+        pathRe: '/saathi-',
+      },
+    ],
+    // No payment or purchase event on this page: orders are counted but can't
+    // be tied to a device, so none get Meta-ad attribution.
+    paymentEvent: '',
+    orderMatch: {
+      'products.0.title': 'Saathi - The Marriage Report',
       orderTotal: { $nin: ['0', '1', 0, 1] },
     },
   },
