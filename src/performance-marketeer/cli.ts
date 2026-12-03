@@ -5,7 +5,11 @@
  *   npx ts-node -r tsconfig-paths/register src/performance-marketeer/cli.ts <job> <from> <to> [product]
  *   node dist/performance-marketeer/cli.js <job> <from> <to> [product]     (in the container)
  *
- * job: all | visitor-days | orders | attribution | meta | runs
+ * job: all | visitor-days | orders | attribution | meta | runs | watch
+ * `watch [preview|test|send] [campaignId]`: the hourly watcher's alerts (see the case below).
+ * `bot`: run the Telegram bot in the foreground (local testing).
+ * `ask <campaignId> [question]`: print the bot's answer without sending it.
+ * `ideas <campaignId>`: the same for the Creative ideas button.
  * For `meta`, an optional 4th argument limits the parts: daily,entities,breakdowns,changes
  * (accounts can be limited with PM_META_ACCOUNT_IDS).
  */
@@ -21,9 +25,20 @@ import {
   PmSyncRequest,
   PmSyncService,
 } from './sync/pm-sync.service';
+import {
+  IDEAS_BUTTON,
+  PmWatcherService,
+  WHY_BUTTON,
+} from './watcher/pm-watcher.service';
+import { PmTelegramClient, tgEscape } from './clients/pm-telegram.client';
+import { PmBotService } from './bot/pm-bot.service';
+import { costUsd } from './bot/bot.logic';
+import { pmEnv, PmEnv } from './pm.config';
 
 // The sync CLI must never pick up queued AI runs (the app's worker does that).
 process.env.PM_AGENT_WORKER = 'false';
+// Only the `bot` job polls Telegram (one poller per token).
+process.env.PM_TELEGRAM_LISTEN = 'false';
 
 @Module({
   imports: [
@@ -72,12 +87,88 @@ async function main() {
         await sync.syncMeta(req, parts);
         break;
       }
+      case 'watch': {
+        // watch [preview|test|send] [campaignId]
+        //   preview: print the messages and what each rule saw, send nothing
+        //   test:    send one message with the alerts and the checks to Telegram, without logging
+        //   send:    send and log, like the hourly job
+        const mode = from || 'preview';
+        if (!['preview', 'test', 'send'].includes(mode))
+          throw new Error(
+            'usage: cli.ts watch [preview|test|send] [campaignId]',
+          );
+        const watcher = app.get(PmWatcherService);
+        const trace: string[] = [];
+        const alerts = await watcher.run({
+          send: mode === 'send',
+          campaignId: to || undefined,
+          trace,
+        });
+        console.log(`\nWhat each rule saw:\n${trace.join('\n')}\n`);
+        const messages = watcher
+          .byCampaign(alerts)
+          .map((l) => watcher.message(l));
+        for (const m of messages)
+          console.log(`--- Telegram message ---\n${m}\n`);
+        if (mode === 'test') {
+          // One campaign's full check: its alerts (or "no alerts") plus what each rule saw. Not logged.
+          const head =
+            messages[0] ??
+            `<b>${tgEscape(trace[0] ?? 'Campaign')}</b>\n\n✅ No alerts right now.`;
+          await app.get(PmTelegramClient).send(
+            `🧪 <b>Test check</b>\n\n${head}\n\n<b>What I checked</b>\n${tgEscape(
+              trace
+                .slice(1)
+                .map((l) => `• ${l.trim()}`)
+                .join('\n'),
+            )}`,
+            to
+              ? {
+                  buttons: [
+                    WHY_BUTTON(to),
+                    ...(alerts.some((a) => a.kind === 'fatigue')
+                      ? [IDEAS_BUTTON(to)]
+                      : []),
+                  ],
+                }
+              : {},
+          );
+          console.log('Test message sent to Telegram (not logged).');
+        }
+        console.log(`${alerts.length} new alerts (${mode})`);
+        break;
+      }
+      case 'ask':
+      case 'ideas': {
+        // ask <campaignId> [question] | ideas <campaignId>: print the bot's answer, send nothing
+        const t0 = Date.now();
+        const bot = app.get(PmBotService);
+        const r = await (job === 'ideas'
+          ? bot.ideas(from)
+          : bot.draft(
+              from,
+              to ||
+                'What is going wrong with this campaign and how do we fix it?',
+            ));
+        console.log(
+          `\nChecks:\n${r.steps.map((s) => `${s.ok ? '✓' : '✗'} ${s.tool} ${JSON.stringify(s.args)} (${s.ms} ms)`).join('\n')}\n\n${r.text}\n`,
+        );
+        const price = app.get<PmEnv>(pmEnv.KEY).bot.price;
+        console.log(
+          `${Date.now() - t0} ms, usage ${JSON.stringify(r.usage)}, ~$${costUsd(r.usage, price).toFixed(5)}`,
+        );
+        break;
+      }
+      case 'bot':
+        // Answers the team group until stopped (Ctrl-C). Don't run while the server listens.
+        await app.get(PmBotService).listen();
+        break;
       case 'runs':
         console.log(JSON.stringify(await sync.recentRuns(), null, 2));
         break;
       default:
         throw new Error(
-          'usage: cli.ts <all|visitor-days|orders|attribution|meta|runs> <from YYYY-MM-DD> <to YYYY-MM-DD> [product]',
+          'usage: cli.ts <all|visitor-days|orders|attribution|meta|runs|watch|bot|ask|ideas> <from YYYY-MM-DD> <to YYYY-MM-DD> [product]',
         );
     }
   } finally {

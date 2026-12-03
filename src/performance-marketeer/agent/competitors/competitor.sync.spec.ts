@@ -1,4 +1,8 @@
-import { competitorChanges, untrustedLine } from './competitor.sync';
+import {
+  competitorChanges,
+  competitorShortlist,
+  untrustedLine,
+} from './competitor.sync';
 import { proxyCost } from './proxy.client';
 import { creativeWindow } from '../tools/creatives.tools';
 
@@ -118,5 +122,70 @@ describe('creativeWindow', () => {
     expect(w.holdRate).toBe(0.1);
     expect(w.firstPartyRoas).toBe(1.5);
     expect(w.cpm).toBe(50);
+  });
+});
+
+describe('competitorShortlist', () => {
+  let n = 0;
+  const ad = (
+    pageId: string,
+    startDate: string,
+    over: Record<string, unknown> = {},
+  ) => ({
+    pageId,
+    competitor: pageId,
+    adArchiveId: `id${++n}`,
+    startDate,
+    lastSeen: '2026-10-31',
+    isActive: true,
+    headline: '',
+    body: `text ${n}`,
+    ...over,
+  });
+  const days = (xs: { runningDays: number }[]) => xs.map((x) => x.runningDays);
+
+  it('keeps 30–90 days inclusive, active, longest first', () => {
+    const got = competitorShortlist([
+      ad('a', '2026-10-02'), // 29 days
+      ad('a', '2026-10-01'), // 30
+      ad('a', '2026-08-02'), // 90
+      ad('a', '2026-08-01'), // 91
+      ad('a', '2026-09-01', { isActive: false }),
+      ad('a', ''),
+    ]);
+    expect(days(got)).toEqual([90, 30]);
+  });
+
+  it("uses each advertiser's own latest collection", () => {
+    const got = competitorShortlist([
+      ad('a', '2026-09-01'),
+      ad('b', '2026-09-01', { lastSeen: '2026-10-29' }),
+      // Missing from b's latest collection: not a candidate.
+      ad('b', '2026-08-20', { lastSeen: '2026-10-28' }),
+    ]);
+    expect(got.map((x) => [x.pageId, x.lastSeen, x.runningDays])).toEqual([
+      ['a', '2026-10-31', 60],
+      ['b', '2026-10-29', 58],
+    ]);
+  });
+
+  it('drops repeated text in any script, but not different Hindi or textless ads', () => {
+    const got = competitorShortlist([
+      ad('a', '2026-09-01', { body: 'शादी कब होगी?' }),
+      ad('a', '2026-09-02', { body: 'शादी कब होगी!! ' }),
+      ad('a', '2026-09-03', { body: 'शादी कब होगा?' }), // one vowel sign apart
+      ad('b', '2026-09-04', { body: '' }),
+      ad('b', '2026-09-05', { body: '' }),
+    ]);
+    expect(got.filter((x) => x.pageId === 'a')).toHaveLength(2);
+    expect(got.filter((x) => x.pageId === 'b')).toHaveLength(2);
+  });
+
+  it('takes turns, caps each advertiser at 3 and the list at 10', () => {
+    const many = (p: string) =>
+      Array.from({ length: 6 }, () => ad(p, '2026-09-01'));
+    expect(competitorShortlist(many('a'))).toHaveLength(3);
+    const got = competitorShortlist(['a', 'b', 'c', 'd', 'e'].flatMap(many));
+    expect(got.map((x) => x.pageId).join('')).toBe('abcdeabcde');
   });
 });
