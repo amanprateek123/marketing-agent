@@ -2703,8 +2703,9 @@ function structureTargeting(
   const geo = targeting.geo_locations ?? {};
   const excludedGeo = targeting.excluded_geo_locations ?? {};
   return {
-    ageMin: targeting.age_min ?? null,
-    ageMax: targeting.age_max ?? null,
+    // Advantage+ keeps age_min/age_max wide and puts the chosen age in age_range.
+    ageMin: targeting.age_range?.[0] ?? targeting.age_min ?? null,
+    ageMax: targeting.age_range?.[1] ?? targeting.age_max ?? null,
     genders: summarizeGender(targeting),
     geo: {
       countries: geo.countries ?? [],
@@ -2763,8 +2764,8 @@ function summarizePlacements(targeting: any | undefined): string {
 /** Format an adset targeting age range as "18-65+". */
 function summarizeAge(targeting: any | undefined): string {
   if (!targeting) return '';
-  const lo = targeting.age_min;
-  const hi = targeting.age_max;
+  const lo = targeting.age_range?.[0] ?? targeting.age_min;
+  const hi = targeting.age_range?.[1] ?? targeting.age_max;
   if (!lo && !hi) return '';
   return `${lo ?? 18}-${hi ?? 65}`;
 }

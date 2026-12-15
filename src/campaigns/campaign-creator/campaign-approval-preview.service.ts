@@ -358,6 +358,10 @@ export class CampaignApprovalPreviewService {
         });
       }
 
+      const demographicsShip =
+        (as.audienceType ?? 'advantage_plus') !== 'advantage_plus' ||
+        !!as.suggestDemographics;
+
       return {
         name: as.name ?? `Ad set ${i + 1}`,
         budgetPercent: as.budgetPercent ?? 0,
@@ -367,9 +371,10 @@ export class CampaignApprovalPreviewService {
         excludedAudiences: (as.excludeAudienceIds ?? []).map((id: string) =>
           nameAudience(id),
         ),
-        ageMin: as.ageMin ?? null,
-        ageMax: as.ageMax ?? null,
-        gender: as.gender ?? 'all',
+        // Advantage+ ad sets without suggestDemographics launch with no age/gender.
+        ageMin: demographicsShip ? (as.ageMin ?? null) : null,
+        ageMax: demographicsShip ? (as.ageMax ?? null) : null,
+        gender: demographicsShip ? (as.gender ?? 'all') : 'all',
         geoLocations: as.geoLocations ?? [],
         // Region/city keys suppress the country layer at launch (createAdSet
         // drops geo_locations.countries when either is set — Meta rejects the

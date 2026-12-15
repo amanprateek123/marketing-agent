@@ -563,9 +563,10 @@ export class CampaignCopilotProcessor extends WorkerHost {
           budgetPercent: 100,
           audienceType: plan.audienceType!,
           metaAudienceId: plan.metaAudienceId ?? undefined,
-          ageMin: input.segment?.ageMin,
-          ageMax: input.segment?.ageMax,
-          gender: input.segment?.gender,
+          // Advantage+ stays open here; only the campaign form suggests age/gender.
+          ageMin: isAdvantagePlus ? undefined : input.segment?.ageMin,
+          ageMax: isAdvantagePlus ? undefined : input.segment?.ageMax,
+          gender: isAdvantagePlus ? undefined : input.segment?.gender,
           geoLocations: plan.geoLocations,
           locales: input.locales.length ? input.locales : undefined,
           userOs:

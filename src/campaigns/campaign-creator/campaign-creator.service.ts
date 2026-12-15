@@ -835,6 +835,7 @@ export class CampaignCreatorService {
         r: [...(as.geoStates ?? [])].sort(),
         y: [...(as.geoCities ?? [])].sort(),
         l: [...(as.locales ?? [])].sort(),
+        d: as.suggestDemographics ? [as.ageMin, as.ageMax, as.gender] : null,
         a: as.metaAudienceId ?? null,
         x: [...(as.excludeAudienceIds ?? [])].sort(),
         creativeFormat: as.creativeFormat ?? 'image',

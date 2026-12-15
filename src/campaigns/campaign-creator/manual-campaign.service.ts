@@ -517,6 +517,13 @@ export class ManualCampaignService {
 
     let adSets: any[];
 
+    for (const [i, a] of dto.adSets.entries()) {
+      if ((a.ageMin || 18) > (a.ageMax || 65))
+        throw new Error(
+          `"${a.name?.trim() || `Ad set ${i + 1}`}": minimum age can't be higher than maximum age`,
+        );
+    }
+
     if (dto.campaignType === 'advantage_plus') {
       if (dto.adSets.length === 0)
         throw new Error('Advantage+ campaigns need at least one ad set');
@@ -557,7 +564,7 @@ export class ManualCampaignService {
         // ── Advantage+ audience SUGGESTIONS ────────────────────────────
         // These used to be dropped on the floor here, on the belief that
         // Meta requires Advantage+ ad sets to be fully unconstrained. That
-        // is only true of age/gender (see below) — Meta's own Advantage+
+        // is not true — Meta's own Advantage+
         // audience UI exposes a Detailed targeting box, custom audiences
         // and location, and treats them as a SUGGESTION it may deliver
         // beyond rather than a hard filter. MetaAdsService.createAdSet
@@ -584,9 +591,7 @@ export class ManualCampaignService {
           ? a.excludeAudienceIds
           : undefined,
 
-        // Age/gender stay omitted — these are the fields Meta genuinely
-        // constrains under Advantage+ (age_max must remain 65), and
-        // createAdSet deliberately skips them for this audienceType.
+        ...this.demographicSuggestions(a),
       }));
     } else {
       // Custom: 1..N ad sets, each independently targeted.
@@ -641,6 +646,19 @@ export class ManualCampaignService {
     return adSets;
   }
 
+  /**
+   * Age/gender for an Advantage+ ad set. Gender keeps an explicit 'all' so the
+   * launch-time targeting resolver doesn't fill it from the product segment.
+   */
+  private demographicSuggestions(a: ManualAdSetInput) {
+    return {
+      ageMin: a.ageMin || 18,
+      ageMax: a.ageMax || 65,
+      gender: a.gender ?? 'all',
+      suggestDemographics: true,
+    };
+  }
+
   private buildOneAdSet(
     a: ManualAdSetInput,
     index: number,
@@ -676,9 +694,7 @@ export class ManualCampaignService {
     // creative — that isolates AUDIENCE as the variable". The AI path could
     // produce it; the manual form could not.
     //
-    // Age/gender are stripped below rather than rejected: Meta overrides both
-    // under Advantage+, so storing them would make campaignConfig claim
-    // targeting that never ships.
+    // Age/gender ship as suggestions for these ad sets, not limits.
     const isAdvantagePlus = a.audienceType === 'advantage_plus';
 
     // Explicit per-ad-set creative selection — lets a human distribute
@@ -705,15 +721,13 @@ export class ManualCampaignService {
       excludeAudienceIds: a.excludeAudienceIds?.length
         ? a.excludeAudienceIds
         : undefined,
-      // Omitted entirely for Advantage+ — createAdSet skips age/gender for that
-      // audienceType (Meta requires age_max to stay 65), so persisting them
-      // would describe targeting the launch never sends.
-      ageMin: isAdvantagePlus ? undefined : a.ageMin,
-      ageMax: isAdvantagePlus ? undefined : a.ageMax,
-      gender:
-        !isAdvantagePlus && a.gender && a.gender !== 'all'
-          ? a.gender
-          : undefined,
+      ...(isAdvantagePlus
+        ? this.demographicSuggestions(a)
+        : {
+            ageMin: a.ageMin,
+            ageMax: a.ageMax,
+            gender: a.gender && a.gender !== 'all' ? a.gender : undefined,
+          }),
       geoLocations: a.geoLocations?.length ? a.geoLocations : undefined,
       // Region/city keys win over the country layer at launch — createAdSet
       // drops geo_locations.countries whenever either is present, because Meta

@@ -148,6 +148,9 @@ export interface MetaAdSetConfig {
   ageMin?: number;
   ageMax?: number;
   gender?: string;
+  /** Advantage+ only: age/gender were chosen in the campaign form, so send them
+   *  as suggestions. AI-built ad sets leave this unset and stay unconstrained. */
+  suggestDemographics?: boolean;
   geoLocations?: string[]; // ISO country codes (e.g. ['IN'])
   geoStates?: string[]; // Meta region keys (e.g. ['480'] for Maharashtra)
   geoCities?: string[]; // Meta city keys (e.g. ['2295411'] for Mumbai)
@@ -921,8 +924,16 @@ export class MetaAdsService {
       if (config.gender === 'male') targeting.genders = [1];
       else if (config.gender === 'female') targeting.genders = [2];
     } else if (config.audienceType === 'advantage_plus') {
-      // Meta requires age_max >= 65 for Advantage+ — omit age/gender constraints entirely
       targeting.targeting_automation = { advantage_audience: 1 };
+      // Under Advantage+ Meta fixes age_max at 65 and only accepts age_min
+      // 18-25, so a narrower age goes in age_range instead.
+      if (config.suggestDemographics) {
+        const ageMin = config.ageMin || 18;
+        const ageMax = config.ageMax || 65;
+        if (ageMin > 18 || ageMax < 65) targeting.age_range = [ageMin, ageMax];
+        if (config.gender === 'male') targeting.genders = [1];
+        else if (config.gender === 'female') targeting.genders = [2];
+      }
       // Custom audience as an Advantage+ SUGGESTION — Meta's "Include these
       // custom audiences" box. Semantics differ sharply from the branch above:
       // with advantage_audience=1 this SEEDS delivery rather than restricting

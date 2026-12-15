@@ -364,6 +364,8 @@ export class Campaign {
       ageMin?: number;
       ageMax?: number;
       gender?: string;
+      /** Advantage+ only: send age/gender as suggestions at launch. */
+      suggestDemographics?: boolean;
       geoLocations?: string[];
       /** Meta region keys — take precedence over geoLocations at launch. */
       geoStates?: string[];

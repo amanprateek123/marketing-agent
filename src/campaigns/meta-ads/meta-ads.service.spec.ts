@@ -60,6 +60,24 @@ describe('MetaAdsService — createAdSet promoted_object', () => {
     return payload as any;
   }
 
+  it('sends form-chosen age/gender as Advantage+ suggestions, never as age_min/age_max', async () => {
+    const targeting = async (config: Partial<MetaAdSetConfig>) =>
+      (await callCreateAdSet({ conversionEvent: 'Purchase', pixelId: 'p', config: { audienceType: 'advantage_plus', ...config } })).targeting;
+
+    const chosen = await targeting({ ageMin: 30, ageMax: 50, gender: 'female', suggestDemographics: true });
+    expect(chosen).toMatchObject({ age_range: [30, 50], genders: [2], targeting_automation: { advantage_audience: 1 } });
+    expect(chosen.age_min).toBeUndefined();
+    expect(chosen.age_max).toBeUndefined();
+
+    for (const open of [
+      await targeting({ ageMin: 18, ageMax: 65, gender: 'all', suggestDemographics: true }),
+      await targeting({ ageMin: 30, ageMax: 50, gender: 'female' }), // AI-built
+    ]) {
+      expect(open.age_range).toBeUndefined();
+      expect(open.genders).toBeUndefined();
+    }
+  });
+
   it('targets application_id (not pixel_id) for an app custom event, and omits destination_type', async () => {
     const payload = await callCreateAdSet({
       conversionEvent: 'chat_success',
