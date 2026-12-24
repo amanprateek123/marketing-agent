@@ -306,6 +306,49 @@ export class Campaign {
   @Prop({ default: 0 })
   frequency: number;
 
+  // Lifetime click, unique-people and video counts. No default: absent means Meta did not report it.
+  @Prop({ type: Number })
+  inlineLinkClicks?: number;
+
+  @Prop({ type: Number })
+  outboundClicks?: number;
+
+  @Prop({ type: Number })
+  video3s?: number;
+
+  @Prop({ type: Number })
+  thruplay?: number;
+
+  @Prop({ type: Number })
+  videoP25?: number;
+
+  @Prop({ type: Number })
+  videoP50?: number;
+
+  @Prop({ type: Number })
+  videoP75?: number;
+
+  @Prop({ type: Number })
+  videoP100?: number;
+
+  @Prop({ type: Number })
+  uniqueClicks?: number;
+
+  @Prop({ type: Number })
+  uniqueLinkClicks?: number;
+
+  @Prop({ type: Number })
+  uniqueOutboundClicks?: number;
+
+  @Prop({ type: Number })
+  videoAvgSeconds?: number;
+
+  @Prop({ type: Number })
+  video30s?: number;
+
+  @Prop({ type: Number })
+  videoP95?: number;
+
   /**
    * `date_stop` of the campaign-level insights row — the last day Meta's
    * reporting pipeline actually covers. Feeds the audit staleness gate
@@ -435,6 +478,10 @@ export class Campaign {
     frequency: number;
     clicks: number;
     inlineLinkClicks?: number;
+    outboundClicks?: number;
+    uniqueClicks?: number;
+    uniqueLinkClicks?: number;
+    uniqueOutboundClicks?: number;
     ctr: number;
     // Funnel
     conversions: number;
@@ -448,6 +495,10 @@ export class Campaign {
     videoP75: number;
     videoP100: number;
     thruplay?: number;
+    video3s?: number;
+    videoAvgSeconds?: number;
+    video30s?: number;
+    videoP95?: number;
     videoP25Pct: number;
     videoP50Pct: number;
     videoP75Pct: number;
@@ -535,6 +586,9 @@ export class Campaign {
       ctr: number;
       inlineLinkClicks: number;
       outboundClicks: number;
+      uniqueClicks?: number;
+      uniqueLinkClicks?: number;
+      uniqueOutboundClicks?: number;
       linkCtr: number;
       // Funnel
       conversions: number;
@@ -555,6 +609,9 @@ export class Campaign {
       videoP50: number;
       videoP75: number;
       videoP100: number;
+      videoAvgSeconds?: number;
+      video30s?: number;
+      videoP95?: number;
       videoP25Pct: number;
       videoP50Pct: number;
       videoP75Pct: number;

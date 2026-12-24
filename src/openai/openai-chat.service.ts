@@ -290,6 +290,8 @@ export class OpenAIChatService {
     const pricing: Record<string, { input: number; output: number }> = {
       'gpt-5.1': { input: 5.0, output: 15.0 },
       'gpt-5.1-mini': { input: 0.5, output: 2.0 },
+      // Same figures as performance-marketeer/pm.config.ts.
+      'gpt-6-luna': { input: 0.1, output: 0.5 },
     };
     const p = pricing[model] ?? pricing['gpt-5.1'];
     return (
