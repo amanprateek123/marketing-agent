@@ -2,6 +2,7 @@ import {
   buildMetricsSourceFingerprint,
   CampaignSyncService,
   collectGoalResultInputs,
+  deliveryDetails,
   reconcileCampaignTopLineMetrics,
   resolveConfiguredAccountCurrency,
 } from './campaign-sync.service';
@@ -1055,5 +1056,25 @@ describe('CampaignSyncService recurring per-product attribution', () => {
         metricsSyncedAt: oldMetricsSyncedAt,
       },
     });
+  });
+});
+
+describe('deliveryDetails', () => {
+  it('reads plain and action-list counts, keeping zero apart from not reported', () => {
+    const details = deliveryDetails({
+      unique_clicks: '486',
+      unique_inline_link_clicks: '0',
+      unique_outbound_clicks: [{ action_type: 'outbound_click', value: '93' }],
+      video_avg_time_watched_actions: [
+        { action_type: 'video_view', value: '3' },
+      ],
+    });
+    expect(details).toMatchObject({
+      uniqueClicks: 486,
+      uniqueLinkClicks: 0,
+      uniqueOutboundClicks: 93,
+      videoAvgSeconds: 3,
+    });
+    expect(details.videoP95).toBeUndefined();
   });
 });

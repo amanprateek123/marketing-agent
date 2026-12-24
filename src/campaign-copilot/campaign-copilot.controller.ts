@@ -39,6 +39,28 @@ export class CampaignCopilotController {
     });
   }
 
+  @Post('insights/compare')
+  compareInsights(
+    @Param('tenantId') tenantId: string,
+    @Body() dto: { campaignIds?: unknown },
+  ) {
+    return this.campaignInsights.compare(tenantId, dto?.campaignIds);
+  }
+
+  @Post('insights/compare/ask')
+  askComparison(
+    @Param('tenantId') tenantId: string,
+    @Body()
+    dto: { campaignIds?: unknown; question?: unknown; history?: unknown },
+  ) {
+    return this.campaignInsights.askPair(
+      tenantId,
+      dto?.campaignIds,
+      dto?.question,
+      dto?.history,
+    );
+  }
+
   @Post('sessions')
   createSession(
     @Param('tenantId') tenantId: string,

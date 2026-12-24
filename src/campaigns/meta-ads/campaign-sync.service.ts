@@ -39,6 +39,10 @@ import {
 const META_API_VERSION = 'v21.0';
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`;
 
+/** Requested on the lifetime insights calls at campaign, ad-set and ad level; read by deliveryDetails(). */
+const DELIVERY_DETAIL_FIELDS =
+  'inline_link_clicks,outbound_clicks,unique_clicks,unique_inline_link_clicks,unique_outbound_clicks,video_play_actions,video_thruplay_watched_actions,video_avg_time_watched_actions,video_30_sec_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions';
+
 /**
  * Ad fields sourced from the account-wide "ad insights lifetime" call. When
  * that call fails outright (rate limit / timeout), every ad's `adi` falls
@@ -85,6 +89,12 @@ const AD_LIFETIME_METRIC_FIELDS = [
   'videoP50',
   'videoP75',
   'videoP100',
+  'uniqueClicks',
+  'uniqueLinkClicks',
+  'uniqueOutboundClicks',
+  'videoAvgSeconds',
+  'video30s',
+  'videoP95',
   'videoP25Pct',
   'videoP50Pct',
   'videoP75Pct',
@@ -114,6 +124,8 @@ const ADSET_LIFETIME_METRIC_FIELDS = [
   'frequency',
   'clicks',
   'inlineLinkClicks',
+  'outboundClicks',
+  'video3s',
   'ctr',
   'conversions',
   'addToCart',
@@ -125,6 +137,12 @@ const ADSET_LIFETIME_METRIC_FIELDS = [
   'videoP50',
   'videoP75',
   'videoP100',
+  'uniqueClicks',
+  'uniqueLinkClicks',
+  'uniqueOutboundClicks',
+  'videoAvgSeconds',
+  'video30s',
+  'videoP95',
   'videoP25Pct',
   'videoP50Pct',
   'videoP75Pct',
@@ -681,7 +699,7 @@ export class CampaignSyncService {
             // previously only available from the old audit loop's own live
             // fetch (meta-metrics.service.ts). This is the sole fetcher now.
             fields:
-              'campaign_id,spend,impressions,clicks,reach,ctr,cpc,cpm,frequency,actions,action_values,date_start,date_stop',
+              `campaign_id,spend,impressions,clicks,reach,ctr,cpc,cpm,frequency,actions,action_values,${DELIVERY_DETAIL_FIELDS},date_start,date_stop`,
             level: 'campaign',
             date_preset: 'maximum',
             limit: '200',
@@ -806,7 +824,7 @@ export class CampaignSyncService {
                 `${META_API_BASE}/${accountId}/insights`,
                 {
                   fields:
-                    'adset_id,spend,impressions,reach,clicks,inline_link_clicks,ctr,cpc,cpm,actions,action_values,frequency,quality_ranking,engagement_rate_ranking,conversion_rate_ranking,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions,date_start,date_stop',
+                    `adset_id,spend,impressions,reach,clicks,ctr,cpc,cpm,actions,action_values,frequency,quality_ranking,engagement_rate_ranking,conversion_rate_ranking,${DELIVERY_DETAIL_FIELDS},date_start,date_stop`,
                   level: 'adset',
                   date_preset: 'maximum',
                   use_unified_attribution_setting: 'true',
@@ -888,7 +906,7 @@ export class CampaignSyncService {
                 `${META_API_BASE}/${accountId}/insights`,
                 {
                   fields:
-                    'ad_id,adset_id,spend,impressions,reach,frequency,clicks,inline_link_clicks,outbound_clicks,ctr,cpc,cpm,actions,action_values,video_play_actions,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions,date_start,date_stop',
+                    `ad_id,adset_id,spend,impressions,reach,frequency,clicks,ctr,cpc,cpm,actions,action_values,${DELIVERY_DETAIL_FIELDS},date_start,date_stop`,
                   level: 'ad',
                   date_preset: 'maximum',
                   use_unified_attribution_setting: 'true',
@@ -1171,6 +1189,7 @@ export class CampaignSyncService {
                     revenueAttributionActionTypes: [...campaignConversionTypes],
                   });
                 const builtAd = {
+                  ...deliveryDetails(adi),
                   id: ad.id,
                   name: ad.name ?? '',
                   status: (
@@ -1488,6 +1507,7 @@ export class CampaignSyncService {
                 });
 
               const builtAdSet = {
+                ...deliveryDetails(asi),
                 id: as.id,
                 name: as.name,
                 status: (
@@ -1688,6 +1708,8 @@ export class CampaignSyncService {
                 : 'abo';
 
           const setDoc: Record<string, unknown> = {
+            // Left out when the row is missing, so the stored values stay.
+            ...(campaignRowObserved ? deliveryDetails(insights) : {}),
             name: campaign.name ?? '',
             status: internalStatus,
             // Written here (not just $setOnInsert) so pre-existing docs that
@@ -2497,6 +2519,28 @@ function firstActionValue(arr: any[] | undefined): number {
 function firstActionValueOptional(arr: any[] | undefined): number | undefined {
   if (!Array.isArray(arr) || arr.length === 0) return undefined;
   return optionalNumber(arr[0]?.value);
+}
+
+/** Click, unique-people and video counts Meta reports the same way at every level. */
+export function deliveryDetails(row: any) {
+  return {
+    inlineLinkClicks: optionalNumber(row.inline_link_clicks),
+    outboundClicks: firstActionValueOptional(row.outbound_clicks),
+    uniqueClicks: optionalNumber(row.unique_clicks),
+    uniqueLinkClicks: optionalNumber(row.unique_inline_link_clicks),
+    uniqueOutboundClicks: firstActionValueOptional(row.unique_outbound_clicks),
+    video3s: firstActionValueOptional(row.video_play_actions),
+    thruplay: firstActionValueOptional(row.video_thruplay_watched_actions),
+    videoAvgSeconds: firstActionValueOptional(
+      row.video_avg_time_watched_actions,
+    ),
+    video30s: firstActionValueOptional(row.video_30_sec_watched_actions),
+    videoP25: firstActionValueOptional(row.video_p25_watched_actions),
+    videoP50: firstActionValueOptional(row.video_p50_watched_actions),
+    videoP75: firstActionValueOptional(row.video_p75_watched_actions),
+    videoP95: firstActionValueOptional(row.video_p95_watched_actions),
+    videoP100: firstActionValueOptional(row.video_p100_watched_actions),
+  };
 }
 
 function optionalNumber(value: unknown): number | undefined {
